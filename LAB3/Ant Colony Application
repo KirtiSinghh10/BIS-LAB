@@ -1,0 +1,83 @@
+import random
+
+# Processing time (in hours) for 6 independent jobs
+JOBS = [10, 8, 7, 5, 4, 2]
+NUM_MACHINES = 3
+
+def evaluate_schedule(schedule):
+    machine_loads = [0] * NUM_MACHINES
+    for job_idx, machine_idx in enumerate(schedule):
+        machine_loads[machine_idx] += JOBS[job_idx]
+    return max(machine_loads), machine_loads
+
+def aco_job_scheduling(num_ants=15, max_iter=50, alpha=1.0, beta=2.0, evap_rate=0.3):
+    num_jobs = len(JOBS)
+    pheromones = [[1.0 for _ in range(NUM_MACHINES)] for _ in range(num_jobs)]
+    
+    best_schedule = None
+    best_makespan = float("inf")
+    best_loads = None
+
+    print(f"Scheduling {num_jobs} jobs across {NUM_MACHINES} machines using {num_ants} ants...\n")
+
+    for iteration in range(1, max_iter + 1):
+        all_schedules = []
+        all_makespans = []
+
+        # 1. Each ant builds a complete schedule
+        for _ in range(num_ants):
+            schedule = [-1] * num_jobs
+            current_loads = [0] * NUM_MACHINES
+
+            job_order = list(range(num_jobs))
+            random.shuffle(job_order)
+
+            for job in job_order:
+                probabilities = []
+                for m in range(NUM_MACHINES):
+                    tau = pheromones[job][m] ** alpha
+                    eta = (1.0 / (current_loads[m] + JOBS[job])) ** beta
+                    probabilities.append(tau * eta)
+
+                total_prob = sum(probabilities)
+                probabilities = [p / total_prob for p in probabilities]
+                
+                chosen_machine = random.choices(range(NUM_MACHINES), weights=probabilities, k=1)[0]
+                schedule[job] = chosen_machine
+                current_loads[chosen_machine] += JOBS[job]
+
+            makespan, loads = evaluate_schedule(schedule)
+            all_schedules.append(schedule)
+            all_makespans.append(makespan)
+
+            if makespan < best_makespan:
+                best_makespan = makespan
+                best_schedule = schedule[:]
+                best_loads = loads[:]
+
+        # 2. Pheromone Evaporation
+        for j in range(num_jobs):
+            for m in range(NUM_MACHINES):
+                pheromones[j][m] *= (1.0 - evap_rate)
+
+        # 3. Pheromone Deposit
+        for schedule, makespan in zip(all_schedules, all_makespans):
+            deposit = 10.0 / makespan
+            for job, machine in enumerate(schedule):
+                pheromones[job][machine] += deposit
+
+        if iteration % 10 == 0:
+            print(f"Iter {iteration:2d}/{max_iter} | Best Makespan: {best_makespan} hrs | Loads: {best_loads}")
+
+    return best_schedule, best_makespan, best_loads
+
+if __name__ == "__main__":
+    schedule, makespan, loads = aco_job_scheduling()
+
+    print("\n================ OPTIMAL JOB SCHEDULE ================")
+    for m in range(NUM_MACHINES):
+        assigned = [f"Job {j+1} ({JOBS[j]}h)" for j, mach in enumerate(schedule) if mach == m]
+        print(f"Machine {m+1} [Total: {loads[m]:2d} hrs] -> {', '.join(assigned)}")
+    print("-" * 54)
+    print(f"Minimum Makespan (Total Completion Time): {makespan} hours")
+    print("======================================================")
