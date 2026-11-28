@@ -1,0 +1,140 @@
+import java.util.Random;
+
+public class WarehouseGWO {
+
+    // Store coordinates (X, Y) in km
+    static double[][] stores = {
+        {10.0, 20.0},
+        {80.0, 20.0},
+        {20.0, 90.0},
+        {85.0, 85.0}
+    };
+
+    // Objective Function: Total Euclidean distance from candidate warehouse (x, y) to all stores
+    public static double calculateTotalDistance(double[] position) {
+        double totalDistance = 0.0;
+        double x = position[0];
+        double y = position[1];
+
+        for (double[] store : stores) {
+            double dx = x - store[0];
+            double dy = y - store[1];
+            totalDistance += Math.sqrt(dx * dx + dy * dy);
+        }
+        return totalDistance;
+    }
+
+    public static void main(String[] args) {
+        // --- GWO Parameters ---
+        int numWolves = 15;
+        int maxIter = 40;
+        int dim = 2; // 2 dimensions: X and Y coordinates
+        double lowerBound = 0.0;
+        double upperBound = 100.0;
+
+        Random rand = new Random();
+
+        // Initialize Alpha, Beta, and Delta wolves
+        double[] alphaPos = new double[dim];
+        double alphaScore = Double.POSITIVE_INFINITY;
+
+        double[] betaPos = new double[dim];
+        double betaScore = Double.POSITIVE_INFINITY;
+
+        double[] deltaPos = new double[dim];
+        double deltaScore = Double.POSITIVE_INFINITY;
+
+        // Initialize population of wolves randomly within [0, 100]
+        double[][] positions = new double[numWolves][dim];
+        for (int i = 0; i < numWolves; i++) {
+            for (int j = 0; j < dim; j++) {
+                positions[i][j] = lowerBound + (upperBound - lowerBound) * rand.nextDouble();
+            }
+        }
+
+        System.out.println("Searching 100x100 km map with " + numWolves + " wolves...\n");
+
+        // --- Main Optimization Loop ---
+        for (int t = 1; t <= maxIter; t++) {
+
+            // 1. Evaluate fitness of each wolf
+            for (int i = 0; i < numWolves; i++) {
+                // Keep wolves inside map boundaries
+                for (int j = 0; j < dim; j++) {
+                    if (positions[i][j] < lowerBound) positions[i][j] = lowerBound;
+                    if (positions[i][j] > upperBound) positions[i][j] = upperBound;
+                }
+
+                double fitness = calculateTotalDistance(positions[i]);
+
+                // Update Alpha, Beta, and Delta
+                if (fitness < alphaScore) {
+                    deltaScore = betaScore;
+                    deltaPos = betaPos.clone();
+
+                    betaScore = alphaScore;
+                    betaPos = alphaPos.clone();
+
+                    alphaScore = fitness;
+                    alphaPos = positions[i].clone();
+                } else if (fitness < betaScore) {
+                    deltaScore = betaScore;
+                    deltaPos = betaPos.clone();
+
+                    betaScore = fitness;
+                    betaPos = positions[i].clone();
+                } else if (fitness < deltaScore) {
+                    deltaScore = fitness;
+                    deltaPos = positions[i].clone();
+                }
+            }
+
+            // Linearly decrease 'a' from 2 to 0
+            double a = 2.0 - t * (2.0 / maxIter);
+
+            // 2. Update positions of all wolves
+            for (int i = 0; i < numWolves; i++) {
+                for (int j = 0; j < dim; j++) {
+                    // Influence from Alpha
+                    double r1 = rand.nextDouble();
+                    double r2 = rand.nextDouble();
+                    double A1 = 2.0 * a * r1 - a;
+                    double C1 = 2.0 * r2;
+                    double dAlpha = Math.abs(C1 * alphaPos[j] - positions[i][j]);
+                    double X1 = alphaPos[j] - A1 * dAlpha;
+
+                    // Influence from Beta
+                    r1 = rand.nextDouble();
+                    r2 = rand.nextDouble();
+                    double A2 = 2.0 * a * r1 - a;
+                    double C2 = 2.0 * r2;
+                    double dBeta = Math.abs(C2 * betaPos[j] - positions[i][j]);
+                    double X2 = betaPos[j] - A2 * dBeta;
+
+                    // Influence from Delta
+                    r1 = rand.nextDouble();
+                    r2 = rand.nextDouble();
+                    double A3 = 2.0 * a * r1 - a;
+                    double C3 = 2.0 * r2;
+                    double dDelta = Math.abs(C3 * deltaPos[j] - positions[i][j]);
+                    double X3 = deltaPos[j] - A3 * dDelta;
+
+                    // Update position
+                    positions[i][j] = (X1 + X2 + X3) / 3.0;
+                }
+            }
+
+            // Print progress every 10 iterations
+            if (t % 10 == 0) {
+                System.out.printf("Iteration %2d/%d | Best Distance: %.2f km | Best Location: (%.1f, %.1f)%n",
+                        t, maxIter, alphaScore, alphaPos[0], alphaPos[1]);
+            }
+        }
+
+        // --- Final Output ---
+        System.out.println("\n================ OPTIMIZATION COMPLETE ================");
+        System.out.printf("Optimal Warehouse Coordinates : (%.2f km, %.2f km)%n", alphaPos[0], alphaPos[1]);
+        System.out.printf("Minimum Total Distance        : %.2f km%n", alphaScore);
+        System.out.println("=======================================================");
+    }
+}
