@@ -1,0 +1,128 @@
+import random
+import math
+
+# Traffic Arrival Rates (cars per minute) for each direction
+ARRIVAL_RATES = {
+    "North": 45,  # Heavy traffic
+    "South": 40,  # Heavy traffic
+    "East":  15,  # Light traffic
+    "West":  12   # Light traffic
+}
+
+MIN_GREEN = 10.0     # Minimum green light duration (seconds)
+MAX_GREEN = 60.0     # Maximum green light duration (seconds)
+MAX_CYCLE = 120.0    # Maximum total cycle time for all 4 lights (seconds)
+
+# Objective Function: Calculate total vehicle waiting delay + penalty
+def calculate_delay(green_times):
+    cycle_time = sum(green_times)
+    rates = list(ARRIVAL_RATES.values())
+    total_delay = 0.0
+
+    for i in range(4):
+        g = green_times[i]
+        arrival_per_sec = rates[i] / 60.0
+        red_time = cycle_time - g
+        
+        # Webster's simplified uniform delay formula
+        delay = (arrival_per_sec * (red_time ** 2)) / (2 * cycle_time)
+        
+        # Penalty if green time is too short to clear waiting cars
+        cars_waiting = arrival_per_sec * red_time
+        cars_cleared = g * 0.5  # 1 car clears every 2 seconds
+        if cars_waiting > cars_cleared:
+            delay += (cars_waiting - cars_cleared) * 15.0
+
+        total_delay += delay
+
+    # Penalty if total cycle exceeds 120 seconds
+    if cycle_time > MAX_CYCLE:
+        total_delay += (cycle_time - MAX_CYCLE) * 50.0
+
+    return total_delay
+
+# Generate Levy Flight step using Mantegna's algorithm
+def levy_flight(beta=1.5):
+    sigma_u = (
+        math.gamma(1 + beta) * math.sin(math.pi * beta / 2) /
+        (math.gamma((1 + beta) / 2) * beta * (2 ** ((beta - 1) / 2)))
+    ) ** (1 / beta)
+    u = random.gauss(0, sigma_u)
+    v = random.gauss(0, 1)
+    return u / (abs(v) ** (1 / beta))
+
+# Keep green light durations within [MIN_GREEN, MAX_GREEN]
+def clamp_bounds(nest):
+    return [max(MIN_GREEN, min(MAX_GREEN, val)) for val in nest]
+
+def cuckoo_search_traffic(num_nests=20, max_gen=100, pa=0.25):
+    dim = 4  # North, South, East, West
+
+    # 1. Initialize nests randomly
+    nests = [
+        [random.uniform(MIN_GREEN, MAX_GREEN) for _ in range(dim)]
+        for _ in range(num_nests)
+    ]
+    fitness = [calculate_delay(n) for n in nests]
+
+    # Find initial best nest
+    best_idx = fitness.index(min(fitness))
+    best_nest = nests[best_idx][:]
+    best_fitness = fitness[best_idx]
+
+    print(f"Optimizing 4-way traffic signals with {num_nests} nests...\n")
+
+    # 2. Main Optimization Loop
+    for gen in range(1, max_gen + 1):
+        # Step A: Generate a new solution via Levy flight
+        i = random.randint(0, num_nests - 1)
+        new_nest = [
+            nests[i][d] + 0.5 * levy_flight() * (nests[i][d] - best_nest[d])
+            for d in range(dim)
+        ]
+        new_nest = clamp_bounds(new_nest)
+        new_fitness = calculate_delay(new_nest)
+
+        # Replace a random nest j if new solution is better
+        j = random.randint(0, num_nests - 1)
+        if new_fitness < fitness[j]:
+            nests[j] = new_nest
+            fitness[j] = new_fitness
+
+        # Step B: Abandon worst nests (probability pa) and build new ones
+        sorted_indices = sorted(range(num_nests), key=lambda k: fitness[k])
+        num_abandon = int(pa * num_nests)
+
+        for idx in sorted_indices[-num_abandon:]:
+            r1, r2 = random.randint(0, num_nests - 1), random.randint(0, num_nests - 1)
+            step = random.random()
+            abandoned_nest = [
+                nests[idx][d] + step * (nests[r1][d] - nests[r2][d])
+                for d in range(dim)
+            ]
+            nests[idx] = clamp_bounds(abandoned_nest)
+            fitness[idx] = calculate_delay(nests[idx])
+
+        # Step C: Update global best
+        current_best_idx = fitness.index(min(fitness))
+        if fitness[current_best_idx] < best_fitness:
+            best_fitness = fitness[current_best_idx]
+            best_nest = nests[current_best_idx][:]
+
+        if gen % 20 == 0:
+            formatted = [round(x, 1) for x in best_nest]
+            print(f"Gen {gen:3d}/{max_gen} | Min Delay: {best_fitness:6.2f} | Green Times (s): {formatted}")
+
+    return best_nest, best_fitness
+
+if __name__ == "__main__":
+    optimal_times, min_delay = cuckoo_search_traffic()
+    directions = list(ARRIVAL_RATES.keys())
+
+    print("\n================ OPTIMAL SIGNAL TIMING ================")
+    for direction, duration in zip(directions, optimal_times):
+        print(f"{direction:<6} Green Light : {duration:5.1f} seconds (Traffic: {ARRIVAL_RATES[direction]} cars/min)")
+    print("-" * 55)
+    print(f"Total Cycle Time   : {sum(optimal_times):5.1f} seconds (Limit: {MAX_CYCLE}s)")
+    print(f"Minimized Delay    : {min_delay:5.2f}")
+    print("=======================================================")
