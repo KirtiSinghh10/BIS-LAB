@@ -1,0 +1,90 @@
+import random
+
+# Processing time (in hours) for 6 independent jobs
+JOBS = [10, 8, 7, 5, 4, 2]
+NUM_MACHINES = 3
+
+# Convert continuous particle positions into valid machine indices (0 to NUM_MACHINES - 1)
+def decode_schedule(position):
+    return [max(0, min(NUM_MACHINES - 1, round(x))) for x in position]
+
+# Calculate makespan (finish time of the busiest machine)
+def evaluate_schedule(schedule):
+    machine_loads = [0] * NUM_MACHINES
+    for job_idx, machine_idx in enumerate(schedule):
+        machine_loads[machine_idx] += JOBS[job_idx]
+    return max(machine_loads), machine_loads
+
+def pso_job_scheduling(num_particles=20, max_iter=50, w=0.7, c1=1.5, c2=1.5):
+    num_jobs = len(JOBS)
+    lb, ub = 0.0, float(NUM_MACHINES - 1)
+
+    # 1. Initialize swarm positions and velocities
+    positions = [[random.uniform(lb, ub) for _ in range(num_jobs)] for _ in range(num_particles)]
+    velocities = [[random.uniform(-1.0, 1.0) for _ in range(num_jobs)] for _ in range(num_particles)]
+
+    pbest_pos = [pos[:] for pos in positions]
+    pbest_scores = []
+
+    gbest_pos = None
+    gbest_score = float("inf")
+    gbest_loads = None
+
+    for i in range(num_particles):
+        schedule = decode_schedule(positions[i])
+        makespan, loads = evaluate_schedule(schedule)
+        pbest_scores.append(makespan)
+
+        if makespan < gbest_score:
+            gbest_score = makespan
+            gbest_pos = positions[i][:]
+            gbest_loads = loads[:]
+
+    print(f"Scheduling {num_jobs} jobs across {NUM_MACHINES} machines using {num_particles} particles...\n")
+
+    # 2. Main PSO Loop
+    for iteration in range(1, max_iter + 1):
+        for i in range(num_particles):
+            for j in range(num_jobs):
+                r1, r2 = random.random(), random.random()
+
+                # Update velocity
+                cognitive = c1 * r1 * (pbest_pos[i][j] - positions[i][j])
+                social = c2 * r2 * (gbest_pos[j] - positions[i][j])
+                velocities[i][j] = (w * velocities[i][j]) + cognitive + social
+
+                # Update position and clamp within bounds
+                positions[i][j] += velocities[i][j]
+                positions[i][j] = max(lb, min(ub, positions[i][j]))
+
+            # Decode and evaluate new schedule
+            schedule = decode_schedule(positions[i])
+            makespan, loads = evaluate_schedule(schedule)
+
+            # Update Personal Best
+            if makespan < pbest_scores[i]:
+                pbest_scores[i] = makespan
+                pbest_pos[i] = positions[i][:]
+
+            # Update Global Best
+            if makespan < gbest_score:
+                gbest_score = makespan
+                gbest_pos = positions[i][:]
+                gbest_loads = loads[:]
+
+        if iteration % 10 == 0:
+            print(f"Iter {iteration:2d}/{max_iter} | Best Makespan: {gbest_score} hrs | Loads: {gbest_loads}")
+
+    best_schedule = decode_schedule(gbest_pos)
+    return best_schedule, gbest_score, gbest_loads
+
+if __name__ == "__main__":
+    schedule, makespan, loads = pso_job_scheduling()
+
+    print("\n================ OPTIMAL JOB SCHEDULE ================")
+    for m in range(NUM_MACHINES):
+        assigned = [f"Job {j+1} ({JOBS[j]}h)" for j, mach in enumerate(schedule) if mach == m]
+        print(f"Machine {m+1} [Total: {loads[m]:2d} hrs] -> {', '.join(assigned)}")
+    print("-" * 54)
+    print(f"Minimum Makespan (Total Completion Time): {makespan} hours")
+    print("======================================================")
