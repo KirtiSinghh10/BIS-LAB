@@ -1,0 +1,63 @@
+
+import random
+
+# Initialize parameters
+POP_SIZE = 6
+GENES = 7
+GENERATIONS = 20
+MUTATION_RATE = 0.1
+
+# Generate random population
+def create_population():
+    return [[random.randint(0, 1) for _ in range(GENES)]
+            for _ in range(POP_SIZE)]
+
+# Gene expression: Binary to angle
+def decode(chromosome):
+    value = int("".join(map(str, chromosome)), 2)
+    return (value / 127) * 90
+
+# Fitness function
+def fitness(chromosome):
+    angle = decode(chromosome)
+    return -abs(angle - 35)
+
+# Selection
+def selection(population):
+    return max(population, key=fitness)
+
+# Crossover
+def crossover(p1, p2):
+    point = random.randint(1, GENES - 1)
+    return p1[:point] + p2[point:]
+
+# Mutation
+def mutation(child):
+    for i in range(GENES):
+        if random.random() < MUTATION_RATE:
+            child[i] = 1 - child[i]
+    return child
+
+# Main algorithm
+population = create_population()
+
+for _ in range(GENERATIONS):
+    new_population = []
+
+    for _ in range(POP_SIZE):
+        p1 = selection(population)
+        p2 = selection(population)
+
+        child = crossover(p1, p2)
+        child = mutation(child)
+
+        new_population.append(child)
+
+    population = new_population
+
+# Find best solution
+best = max(population, key=fitness)
+
+print("Optimal Solar Panel Angle:",
+      round(decode(best), 2), "degrees")
+print("Maximum Fitness:", round(fitness(best), 2))
