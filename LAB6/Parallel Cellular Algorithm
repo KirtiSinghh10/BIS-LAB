@@ -1,0 +1,110 @@
+
+import numpy as np
+
+# 1. EV demand locations (X, Y)
+locations = np.array([
+    [10, 20],
+    [80, 20],
+    [20, 90],
+    [85, 85]
+])
+
+# 2. Initialize parameters
+grid_size = 10
+iterations = 100
+learning_rate = 0.5
+
+# 3. Initialize population of cells
+cells = np.random.uniform(
+    0, 100, (grid_size, grid_size, 2)
+)
+
+# Fitness function: Total distance
+def fitness(position):
+    distances = np.sqrt(
+        np.sum((locations - position) ** 2, axis=1)
+    )
+    return np.sum(distances)
+
+# Find the best neighboring cell
+def get_neighbors(i, j):
+    neighbors = []
+
+    for di, dj in [(-1, 0), (1, 0),
+                   (0, -1), (0, 1)]:
+
+        ni = i + di
+        nj = j + dj
+
+        if 0 <= ni < grid_size and 0 <= nj < grid_size:
+            neighbors.append((ni, nj))
+
+    return neighbors
+
+# Evaluate initial fitness
+best_position = None
+best_fitness = float('inf')
+
+for i in range(grid_size):
+    for j in range(grid_size):
+
+        f = fitness(cells[i, j])
+
+        if f < best_fitness:
+            best_fitness = f
+            best_position = cells[i, j].copy()
+
+# 4. Main iteration
+for iteration in range(iterations):
+
+    new_cells = cells.copy()
+
+    for i in range(grid_size):
+        for j in range(grid_size):
+
+            # Find neighboring cells
+            neighbors = get_neighbors(i, j)
+
+            # Find best neighbor
+            best_neighbor = min(
+                neighbors,
+                key=lambda p: fitness(cells[p[0], p[1]])
+            ) if neighbors else (i, j)
+
+            neighbor_position = cells[
+                best_neighbor[0], best_neighbor[1]
+            ]
+
+            # Update cell position
+            new_position = (
+                cells[i, j] +
+                learning_rate *
+                (neighbor_position - cells[i, j])
+            )
+
+            # Keep position within boundaries
+            new_position = np.clip(new_position, 0, 100)
+
+            new_cells[i, j] = new_position
+
+    # Update population simultaneously
+    cells = new_cells
+
+    # Evaluate updated population
+    for i in range(grid_size):
+        for j in range(grid_size):
+
+            f = fitness(cells[i, j])
+
+            if f < best_fitness:
+                best_fitness = f
+                best_position = cells[i, j].copy()
+
+    print("Iteration:", iteration + 1,
+          "Best Fitness:", round(best_fitness, 2))
+
+# 5. Display result
+print("\nOptimal EV Charging Station Location:")
+print("X-coordinate:", round(best_position[0], 2))
+print("Y-coordinate:", round(best_position[1], 2))
+print("Minimum Total Distance:", round(best_fitness, 2))
